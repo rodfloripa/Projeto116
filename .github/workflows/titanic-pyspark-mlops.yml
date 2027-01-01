@@ -33,19 +33,19 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-import json
-from pathlib import Path
+          import json
+          from pathlib import Path
 
-job_path = Path("pyspark_mlops/config/databricks_job.json")
-data = json.loads(job_path.read_text(encoding="utf-8"))
-cfg_arg = "${{ inputs.config_path }}"
-for task in data.get("tasks", []):
-    nb = task.get("notebook_task")
-    if nb is not None:
-        params = nb.setdefault("base_parameters", {})
-        params["config_path"] = cfg_arg
-Path("/tmp/databricks_job_resolved.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
-PY
+          job_path = Path("pyspark_mlops/config/databricks_job.json")
+          data = json.loads(job_path.read_text(encoding="utf-8"))
+          cfg_arg = "${{ inputs.config_path }}"
+          for task in data.get("tasks", []):
+              nb = task.get("notebook_task")
+              if nb is not None:
+                  params = nb.setdefault("base_parameters", {})
+                  params["config_path"] = cfg_arg
+          Path("/tmp/databricks_job_resolved.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+          PY
           databricks jobs create --json @/tmp/databricks_job_resolved.json > /tmp/job.json
           JOB_ID=$(python3 -c "import json; print(json.load(open('/tmp/job.json'))['job_id'])")
           echo "JOB_ID=$JOB_ID"
