@@ -33,26 +33,43 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json
-          from pathlib import Path
+import json
+from pathlib import Path
 
-          job_path = Path("pyspark_mlops/config/databricks_job.json")
-          data = json.loads(job_path.read_text(encoding="utf-8"))
-          cfg_arg = "${{ inputs.config_path }}"
-          for task in data.get("tasks", []):
-              nb = task.get("notebook_task")
-              if nb is not None:
-                  params = nb.setdefault("base_parameters", {})
-                  params["config_path"] = cfg_arg
-          Path("/tmp/databricks_job_resolved.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
-          PY
+job_path = Path("pyspark_mlops/config/databricks_job.json")
+data = json.loads(job_path.read_text(encoding="utf-8"))
+cfg_arg = "${{ inputs.config_path }}"
+for task in data.get("tasks", []):
+    nb = task.get("notebook_task")
+    if nb is not None:
+        params = nb.setdefault("base_parameters", {})
+        params["config_path"] = cfg_arg
+Path("/tmp/databricks_job_resolved.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+PY
           databricks jobs create --json @/tmp/databricks_job_resolved.json > /tmp/job.json
+          cp /tmp/job.json job.json
           JOB_ID=$(python3 -c "import json; print(json.load(open('/tmp/job.json'))['job_id'])")
           echo "JOB_ID=$JOB_ID"
           RUN_ID=$(databricks jobs run-now "$JOB_ID" --output json | python3 -c "import sys,json; print(json.load(sys.stdin)['run_id'])")
           echo "RUN_ID=$RUN_ID"
+
           if [ "${{ inputs.wait_for_completion }}" = "true" ]; then
-            databricks jobs wait-get-run "$RUN_ID"
+            while true; do
+              STATE_JSON=$(databricks jobs get-run "$RUN_ID" --output json)
+              LIFE_CYCLE=$(python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('state',{}).get('life_cycle_state',''))") <<<"$STATE_JSON"
+              RESULT_STATE=$(python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('state',{}).get('result_state',''))") <<<"$STATE_JSON"
+              echo "life_cycle_state=$LIFE_CYCLE result_state=$RESULT_STATE"
+              case "$LIFE_CYCLE" in
+                TERMINATED|SKIPPED|INTERNAL_ERROR)
+                  break
+                  ;;
+              esac
+              sleep 15
+            done
+            if [ "$RESULT_STATE" != "SUCCESS" ]; then
+              echo "Job Databricks terminou com result_state=$RESULT_STATE"
+              exit 1
+            fi
           fi
 
       - name: Fetch Databricks error details on failure
