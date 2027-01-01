@@ -1,0 +1,62 @@
+name: Titanic Databricks Orchestrator
+
+on:
+  workflow_dispatch:
+    inputs:
+      config_path:
+        description: "Caminho do config.yaml no Workspace Databricks"
+        type: string
+        default: "/Workspace/Projeto116/pyspark_mlops/config.yaml"
+      wait_for_completion:
+        description: "Aguardar conclusão do job no Databricks"
+        type: boolean
+        default: true
+
+concurrency:
+  group: titanic-databricks-orchestrator
+  cancel-in-progress: false
+
+jobs:
+  orchestrate-databricks:
+    runs-on: ubuntu-latest
+    environment: databricks-prod
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        run: curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+
+      - name: Create/run Databricks job and wait
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+import json
+from pathlib import Path
+
+job_path = Path("pyspark_mlops/config/databricks_job.json")
+data = json.loads(job_path.read_text(encoding="utf-8"))
+cfg_arg = "${{ inputs.config_path }}"
+for task in data.get("tasks", []):
+    nb = task.get("notebook_task")
+    if nb is not None:
+        params = nb.setdefault("base_parameters", {})
+        params["config_path"] = cfg_arg
+Path("/tmp/databricks_job_resolved.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+PY
+          databricks jobs create --json @/tmp/databricks_job_resolved.json > /tmp/job.json
+          JOB_ID=$(python3 -c "import json; print(json.load(open('/tmp/job.json'))['job_id'])")
+          echo "JOB_ID=$JOB_ID"
+          RUN_ID=$(databricks jobs run-now "$JOB_ID" --output json | python3 -c "import sys,json; print(json.load(sys.stdin)['run_id'])")
+          echo "RUN_ID=$RUN_ID"
+          if [ "${{ inputs.wait_for_completion }}" = "true" ]; then
+            databricks jobs wait-get-run "$RUN_ID"
+          fi
+
+      - name: Fetch Databricks error details on failure
+        if: failure()
+        run: |
+          cp /tmp/job.json job.json 2>/dev/null || true
+          python3 scripts/fetch_databricks_error.py || true

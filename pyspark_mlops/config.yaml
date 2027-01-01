@@ -1,0 +1,43 @@
+project:
+  name: "titanic-pyspark-mlops"
+  model_name: "workspace.default.titanic_champion"
+
+data:
+  raw_csv: "data/train.csv"
+  target_col: "Survived"
+  test_fraction: 0.2
+  seed: 42
+  features:
+    numeric: ["Age", "Fare", "SibSp", "Parch"]
+    categorical: ["Sex", "Embarked", "Pclass"]
+
+synthetic_data:
+  enabled: true
+  scale_factor: 50
+  noise_age_std: 2.5
+  noise_fare_ratio: 0.08
+  seed: 42
+  output_format: "parquet"
+  output_path: "artifacts/synthetic_train"
+
+model:
+  max_iter: 80
+  reg_param: 0.01
+  elastic_net_param: 0.0
+
+quality_gate:
+  metric: "areaUnderROC"
+  min_score: 0.72
+  max_regression: 0.02
+  champion_metric_file: "artifacts/champion_metric.json"
+  rollback_log_file: "artifacts/rollback_history.jsonl"
+
+deployment:
+  artifact_dir: "artifacts/champion_model"
+  dry_run: false
+persistence:
+  local_dir: "artifacts/persistence"
+  predictions_path: "artifacts/predictions/titanic_predictions.parquet"
+  champion_blob: "champion_metric.json"
+  rollback_blob: "rollback_history.jsonl"
+  inference_input_path: ""
