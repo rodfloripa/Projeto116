@@ -351,10 +351,12 @@ A estrutura esperada pelos caminhos atualmente configurados é:
         └── synthetic_spark.py
 ```
 Instale a Databricks CLI
+```bash
 curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+```
 
 Execute no terminal:
-
+```bash
 DATABRICKS_WS="/Workspace/Projeto116/pyspark_mlops"
 
 databricks workspace mkdirs "$DATABRICKS_WS/src"
@@ -363,6 +365,7 @@ databricks workspace import "$DATABRICKS_WS/config.yaml" \
   --file pyspark_mlops/config.yaml \
   --format AUTO \
   --overwrite
+```
 
 ## 8. Configuração do GitHub Actions
 
